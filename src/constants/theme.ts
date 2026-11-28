@@ -17,6 +17,11 @@ export const Colors = {
     tint: '#208AEF',
     onTint: '#ffffff',
     danger: '#D93036',
+    dangerBackground: '#FFF0F0',
+    success: '#18794E',
+    successBackground: '#E9F9EE',
+    warning: '#AB6400',
+    warningBackground: '#FFF7E0',
     border: '#D9D9E0',
   },
   dark: {
@@ -28,11 +33,23 @@ export const Colors = {
     tint: '#3C9FFE',
     onTint: '#ffffff',
     danger: '#FF6369',
+    dangerBackground: '#3B1219',
+    success: '#3DD68C',
+    successBackground: '#132D21',
+    warning: '#FFCA16',
+    warningBackground: '#302008',
     border: '#3A3D42',
   },
 } as const;
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
+
+/** Chrome drawn on top of a live camera feed, which looks the same in light and dark mode. */
+export const CameraChrome = {
+  background: '#000000',
+  scrim: 'rgba(0, 0, 0, 0.55)',
+  foreground: '#ffffff',
+} as const;
 
 export const Fonts = Platform.select({
   ios: {
