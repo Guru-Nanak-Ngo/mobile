@@ -7,8 +7,8 @@ import {
   type TextInputProps,
 } from 'react-native';
 
-import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
+import { MaxFontSizeMultiplier, ThemedText } from '@/components/themed-text';
+import { Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 type TextFieldProps = TextInputProps & {
@@ -33,6 +33,7 @@ export function TextField({ label, error, accessory, style, ref, ...inputProps }
         <TextInput
           ref={ref}
           placeholderTextColor={theme.textSecondary}
+          maxFontSizeMultiplier={MaxFontSizeMultiplier}
           accessibilityLabel={label}
           style={[styles.input, { color: theme.text }, style]}
           {...inputProps}
@@ -61,6 +62,7 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
+    fontFamily: Fonts.sans,
     fontSize: 16,
     paddingVertical: Spacing.three,
   },

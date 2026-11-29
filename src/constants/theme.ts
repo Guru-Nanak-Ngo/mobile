@@ -51,10 +51,17 @@ export const CameraChrome = {
   foreground: '#ffffff',
 } as const;
 
+/**
+ * Bundled fonts (assets/fonts). They're embedded at build time by the expo-font plugin in
+ * app.json and also loaded at startup by `useAppFonts` (for Expo Go and web), so text and
+ * icons never depend on device/OEM fonts that may lack glyphs or clip bold text.
+ */
+export const AppFontFamily = 'Inter';
+export const IconFontFamily = 'MaterialSymbols';
+
 export const Fonts = Platform.select({
   ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
-    sans: 'system-ui',
+    sans: AppFontFamily,
     /** iOS `UIFontDescriptorSystemDesignSerif` */
     serif: 'ui-serif',
     /** iOS `UIFontDescriptorSystemDesignRounded` */
@@ -63,13 +70,13 @@ export const Fonts = Platform.select({
     mono: 'ui-monospace',
   },
   default: {
-    sans: 'normal',
+    sans: AppFontFamily,
     serif: 'serif',
     rounded: 'normal',
     mono: 'monospace',
   },
   web: {
-    sans: 'var(--font-display)',
+    sans: `${AppFontFamily}, var(--font-display)`,
     serif: 'var(--font-serif)',
     rounded: 'var(--font-rounded)',
     mono: 'var(--font-mono)',

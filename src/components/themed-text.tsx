@@ -8,13 +8,26 @@ export type ThemedTextProps = TextProps & {
   themeColor?: ThemeColor;
 };
 
+/** Respect large system font sizes, but cap them so fixed layouts (buttons, cards) don't clip. */
+export const MaxFontSizeMultiplier = 1.4;
+
 export function ThemedText({ style, type = 'default', themeColor, ...rest }: ThemedTextProps) {
   const theme = useTheme();
 
-  return <Text style={[{ color: theme[themeColor ?? 'text'] }, styles[type], style]} {...rest} />;
+  return (
+    <Text
+      maxFontSizeMultiplier={MaxFontSizeMultiplier}
+      style={[styles.base, { color: theme[themeColor ?? 'text'] }, styles[type], style]}
+      {...rest}
+    />
+  );
 }
 
 const styles = StyleSheet.create({
+  base: {
+    // Bundled font (see Fonts in constants/theme). `fontWeight` selects the embedded face.
+    fontFamily: Fonts.sans,
+  },
   small: {
     fontSize: 14,
     lineHeight: 20,

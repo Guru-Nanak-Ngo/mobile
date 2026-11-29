@@ -4,6 +4,7 @@ import { useColorScheme } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { SessionProvider, useSession } from '@/context/session';
+import { useAppFonts } from '@/hooks/use-app-fonts';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -20,6 +21,7 @@ export default function RootLayout() {
 
 function RootNavigator() {
   const { session } = useSession();
+  const fontsReady = useAppFonts();
   const isSignedIn = session.status === 'signed-in';
 
   return (
@@ -32,8 +34,8 @@ function RootNavigator() {
           <Stack.Screen name="sign-in" />
         </Stack.Protected>
       </Stack>
-      {/* Keep the native splash up until the stored session has been checked. */}
-      {session.status !== 'loading' && <AnimatedSplashOverlay />}
+      {/* Keep the native splash up until fonts are ready and the stored session has been checked. */}
+      {fontsReady && session.status !== 'loading' && <AnimatedSplashOverlay />}
     </>
   );
 }
