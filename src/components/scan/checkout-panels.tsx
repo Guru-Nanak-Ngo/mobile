@@ -105,7 +105,8 @@ type DoneProps = {
   result: CheckoutResult;
   patientName: string;
   onNext: () => void;
-  onDone: () => void;
+  /** Omit when there's nowhere to go back to (e.g. in a tab). */
+  onDone?: () => void;
 };
 
 /** Step 2: checked out; the card is free to go back in the card box. */
@@ -139,7 +140,7 @@ export function CheckoutDonePanel({ result, patientName, onNext, onDone }: DoneP
         </>
       }>
       <Button title="Check out next patient" onPress={onNext} />
-      <Button title="Done" variant="secondary" onPress={onDone} />
+      {onDone && <Button title="Done" variant="secondary" onPress={onDone} />}
     </ScanOutcome>
   );
 }

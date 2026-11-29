@@ -8,6 +8,16 @@ Built with Expo (SDK 58), Expo Router and TypeScript. It talks to the [Guru Nana
 
 ## Features
 
+**Navigation** is built around each user's job. Every action has a name and appears in three places: the **tab bar**, the **home screen** tiles and the **side drawer**.
+
+| Role | Tabs | Also on Home |
+|---|---|---|
+| Receptionist | Home · **Check in** · **Check out** | Emergency admission |
+| Doctor | Home · **Scan** · **Record** | |
+| Lab technician | Home · **Verify** | |
+
+Open the drawer with the menu button at the top left, or swipe from the left edge. It shows who is signed in, shortcuts to every action, and **Sign out** (with a confirmation).
+
 - **Staff sign-in** with Sanctum tokens. The token lives in the OS secure store (Keychain / Android Keystore) on mobile and in `sessionStorage` on web. Only `receptionist`, `doctor`, `lab_technician` and `super_admin` can sign in, and the home screen shows actions based on each user's permissions. Expired or revoked tokens sign the user out automatically.
 - **Identify patient:** scan a wristband with the camera, or type its code.
   - A **paired tag** shows an identity card: full name, date of birth, sex, age, hospital number, masked phone and current visit, plus any server alerts.
@@ -28,7 +38,7 @@ Built with Expo (SDK 58), Expo Router and TypeScript. It talks to the [Guru Nana
   - **Paired wristband:** the patient is admitted. The app shows **Patient verified** with name, date of birth, age, sex and hospital number, plus the same-name warning.
   - **Unpaired, lost or retired wristband, or unknown tag:** treated as a failed verification. The same 3-attempt limit and lock apply.
 - **Take notes (doctors):** record the consultation and let the backend do the rest.
-  - **Opening it:** after scanning a patient, tap **Start consultation** (or **Open consultation** if it's already running). Or use **Take notes** on the home screen to join the consultation already started from the web doctor queue.
+  - **Opening it:** on the **Scan** tab, scan the patient and tap **Start consultation** (or **Open consultation** if it's already running). The **Record** tab shows the doctor's current consultation, including one started from the web doctor queue, and opens it.
   - **Before recording:** the doctor confirms the patient's consent and picks English or Kiswahili.
   - **Recording:** the app streams the microphone to the API as ~10 s, 16 kHz mono WAV chunks.
   - **On the server:** Azure Speech transcribes each chunk, and the returned text appears as a live transcript. The audio is deleted on the phone and the server once accepted.
@@ -99,7 +109,7 @@ To scan real QR codes, encode a tag code with any QR generator. The backend's `P
 | `POST /visits` | Open an emergency visit before pairing |
 | `POST /appointments/{id}/check-in` | Check in today's appointment |
 | `POST /appointments/{id}/start`, `GET /appointments/{id}/consultation` | Start or open today's consultation from the scan screen |
-| `GET /consultations/active` | **Take notes:** join the doctor's current session (polls while there is none) |
+| `GET /consultations/active` | **Record** tab: the doctor's current session (polled while the tab is open) |
 | `GET /consultations/{id}` | Load the session; poll while the AI draft is `processing` |
 | `POST /consultations/{id}/consent` | Record patient consent and language (`en-KE` / `sw-KE`) |
 | `POST /consultations/{id}/audio` | **Streaming:** one multipart WAV chunk (`chunk`, `sequence`, `duration_ms`) |
@@ -129,16 +139,20 @@ src/
     _layout.tsx            # root stack, guards signed-in vs sign-in
     sign-in.tsx
     (app)/
-      _layout.tsx          # stack: tabs + scan modal
-      (tabs)/index.tsx     # home: Identify patient / Emergency admission
-      scan.tsx             # scan flow
+      _layout.tsx          # stack: drawer + full-screen modals
+      (drawer)/_layout.tsx # side drawer (profile, shortcuts, Sign out)
+      (drawer)/(tabs)/     # role-based tabs: index, identify, notes, checkout, verify
+      scan.tsx             # full-screen scanner (Emergency admission)
   components/scan/         # scanner, identity card, pairing panel, outcomes
   components/ui/           # button, text field, icon
   context/session.tsx      # auth session provider (useSession)
   hooks/use-tag-scan.ts    # scan state machine (attempts, lock, pairing, check-in)
   hooks/use-consultation-session.ts  # take-notes session: consent, streaming, pause/stop, draft polling
   hooks/use-chunked-recorder.ts      # mic → 10 s 16 kHz WAV chunks (expo-audio AudioStream)
-  app/(app)/consultation/  # active.tsx (join) and [consultationId].tsx (take notes)
+  app/(app)/consultation/  # [consultationId].tsx (record / take notes)
+  hooks/use-app-actions.ts # permissions → the user's actions (tabs, home tiles, drawer)
+  components/navigation/   # drawer content, screen header, scan tab screen
+  components/scan/scan-flow.tsx  # shared scan → result flow (tabs and modal)
   lib/                     # API client + endpoint wrappers
 ```
 
@@ -168,6 +182,6 @@ They're embedded natively by the `expo-font` plugin in `app.json` and also loade
 - **Unidentified emergency patients:** the API has no temporary patient record, so emergency pairing needs an existing registered patient. Registration requires a phone number.
 - **Patient registration** isn't available in the app yet. Register new patients in the web front-desk system.
 - **No background recording.** Leaving the screen or locking the phone pauses the consultation (on the server too). The doctor taps **Resume** to continue. The screen is kept awake while recording.
-- **The upload queue is in memory.** If the app is killed, queued chunks are lost. The consultation itself survives: **Take notes** rejoins it and recording continues from `next_sequence`.
+- **The upload queue is in memory.** If the app is killed, queued chunks are lost. The consultation itself survives: the **Record** tab reopens it and recording continues from `next_sequence`.
 - **Reviewing, editing and signing notes** happen in the web app. The mobile app shows the draft read-only.
 - **No automated tests yet.**

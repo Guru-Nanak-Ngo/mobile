@@ -30,6 +30,9 @@ export const Icons = {
   checkboxOff: { ios: 'square', material: 0xe835 }, // check_box_outline_blank
   chevronRight: { ios: 'chevron.right', material: 0xe5cc }, // chevron_right
   external: { ios: 'arrow.up.right.square', material: 0xe89e }, // open_in_new
+  menu: { ios: 'line.3.horizontal', material: 0xe5d2 }, // menu
+  home: { ios: 'house.fill', material: 0xe88a }, // home
+  verify: { ios: 'checkmark.shield.fill', material: 0xe8e8 }, // verified_user
 } satisfies Record<string, { ios: SFSymbol; material: number }>;
 
 export type IconName = keyof typeof Icons;

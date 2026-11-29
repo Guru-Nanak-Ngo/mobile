@@ -42,7 +42,8 @@ export function StartConsultationButton({ appointments }: { appointments: TodayA
     try {
       if (!isInProgress) await startAppointment(target.id, token);
       const consultation = await getAppointmentConsultation(target.id, token);
-      router.replace({ pathname: '/consultation/[consultationId]', params: { consultationId: consultation.id } });
+      router.push({ pathname: '/consultation/[consultationId]', params: { consultationId: consultation.id } });
+      setLoading(false);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not open the consultation.');
       setLoading(false);
