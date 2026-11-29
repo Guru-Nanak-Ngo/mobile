@@ -18,6 +18,9 @@ const Icons = {
   link: { ios: 'link', android: 'link', web: 'link' },
   info: { ios: 'info.circle.fill', android: 'info', web: 'info' },
   search: { ios: 'magnifyingglass', android: 'search', web: 'search' },
+  mic: { ios: 'mic.fill', android: 'mic', web: 'mic' },
+  checkboxOn: { ios: 'checkmark.square.fill', android: 'check_box', web: 'check_box' },
+  checkboxOff: { ios: 'square', android: 'check_box_outline_blank', web: 'check_box_outline_blank' },
 } satisfies Record<string, SymbolViewProps['name']>;
 
 export type IconName = keyof typeof Icons;

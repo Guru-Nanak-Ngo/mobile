@@ -1,6 +1,6 @@
-# Guru Nanak HMS — Front Desk Mobile
+# Guru Nanak HMS — Staff Mobile
 
-Mobile app for reception staff at **Guru Nanak Ramgarhia Sikh Hospital**, built for the hospital hackathon's flagship problem, *"Right patient, right record"*: patients with the same name can be on the same ward and their records get mixed up.
+Mobile app for reception staff, doctors and lab technicians at **Guru Nanak Ramgarhia Sikh Hospital**, built for the hospital hackathon's flagship problem, *"Right patient, right record"*: patients with the same name can be on the same ward and their records get mixed up.
 
 Every patient wears a QR wristband that contains **no personal data**, only a tag code. Scanning it pulls up exactly one patient, with name and date of birth shown prominently. If anyone else is registered under the same name, the app warns staff.
 
@@ -8,7 +8,7 @@ Built with Expo (SDK 58), Expo Router and TypeScript. It talks to the [Guru Nana
 
 ## Features
 
-- **Staff sign-in** with Sanctum tokens. The token lives in the OS secure store (Keychain / Android Keystore) on mobile and in `sessionStorage` on web. Only front-desk roles (`receptionist`, `super_admin`) can sign in. Expired or revoked tokens sign the user out automatically.
+- **Staff sign-in** with Sanctum tokens. The token lives in the OS secure store (Keychain / Android Keystore) on mobile and in `sessionStorage` on web. Only `receptionist`, `doctor`, `lab_technician` and `super_admin` can sign in, and the home screen shows actions based on each user's permissions. Expired or revoked tokens sign the user out automatically.
 - **Identify patient:** scan a wristband with the camera, or type its code.
   - A **paired tag** shows an identity card: full name, date of birth, sex, age, hospital number, masked phone and current visit, plus any server alerts.
   - A **same-name warning** appears when other patients share the full name.
@@ -16,6 +16,17 @@ Built with Expo (SDK 58), Expo Router and TypeScript. It talks to the [Guru Nana
   - An **unpaired tag** can be paired on the spot. Search the registry by name, phone or hospital number, then pair. The app opens an outpatient visit if needed, and can replace a patient's old tag.
 - **Emergency admission:** same scanner. Pairing a new tag opens an **emergency visit** first.
 - **Invalid scans:** unknown, lost or retired tags, and "Not this patient", each use one of **3 attempts**. After that the flow locks and shows escalation guidance. Network, rate-limit and permission errors don't use an attempt.
+- **Verify patient (lab technicians):** the lab's only action in the app.
+  - Scan the wristband (`POST /lab/scan`).
+  - **Paired wristband:** the patient is admitted. The app shows **Patient verified** with name, date of birth, age, sex and hospital number, plus the same-name warning.
+  - **Unpaired, lost or retired wristband, or unknown tag:** treated as a failed verification. The same 3-attempt limit and lock apply.
+- **Take notes (doctors):** record the consultation and let the backend do the rest.
+  - **Opening it:** after scanning a patient, tap **Start consultation** (or **Open consultation** if it's already running). Or use **Take notes** on the home screen to join the consultation already started from the web doctor queue.
+  - **Before recording:** the doctor confirms the patient's consent and picks English or Kiswahili.
+  - **Recording:** the app streams the microphone to the API as ~10 s, 16 kHz mono WAV chunks.
+  - **On the server:** Azure Speech transcribes each chunk, and the returned text appears as a live transcript. The audio is deleted on the phone and the server once accepted.
+  - **Controls:** pause, resume, and **Stop and write notes**. Stop sends any remaining audio, then the AI drafts structured notes. The app waits for the draft and shows it, with red flags and missing information at the top. Review and signing happen in the web app.
+  - **Failures:** failed uploads retry with backoff, which is safe because the API ignores repeated sequence numbers. The screen warns before leaving with unsent audio.
 - **Usable at a busy desk:** torch toggle, haptic feedback, manual code entry when a band won't scan, and light and dark mode.
 
 ```mermaid
@@ -43,6 +54,8 @@ npx expo start               # scan the QR code with Expo Go, or press a / i / w
 
 The camera only works on a real device or in the browser. Simulators can still use manual code entry.
 
+Recording uses `expo-audio` (`AudioStream`), which is included in Expo Go, so no development build is needed. Recording works on Android and iOS only, not in the browser.
+
 ### Configuration
 
 | Variable | Default | Purpose |
@@ -58,6 +71,8 @@ On non-production backends seeded with `php artisan migrate --seed`:
 | What | Value |
 |---|---|
 | Receptionist login | `receptionist@gurunanak.test` / `password` |
+| Doctor login | `doctor@gurunanak.test` / `password` |
+| Lab technician login | `lab.technician@gurunanak.test` / `password` |
 | Tags paired to patients in hospital | `GNH-TAG-000001` – `GNH-TAG-000012` |
 | Lost tags (failed attempt) | `GNH-TAG-000199`, `GNH-TAG-000200` |
 | Available tags (try pairing) | everything else up to `GNH-TAG-000198` |
@@ -70,10 +85,31 @@ To scan real QR codes, encode a tag code with any QR generator. The backend's `P
 |---|---|
 | `POST /auth/login`, `GET /auth/me`, `POST /auth/logout` | Session |
 | `POST /tags/scan` | Identify a patient from a scanned value |
+| `POST /lab/scan` | Lab technicians: confirm the wristband belongs to an admitted patient |
 | `POST /tags/pair` | Pair an available tag to a patient / visit |
 | `GET /patients?q=` | Pairing search and same-name check |
 | `POST /visits` | Open an emergency visit before pairing |
 | `POST /appointments/{id}/check-in` | Check in today's appointment |
+| `POST /appointments/{id}/start`, `GET /appointments/{id}/consultation` | Start or open today's consultation from the scan screen |
+| `GET /consultations/active` | **Take notes:** join the doctor's current session (polls while there is none) |
+| `GET /consultations/{id}` | Load the session; poll while the AI draft is `processing` |
+| `POST /consultations/{id}/consent` | Record patient consent and language (`en-KE` / `sw-KE`) |
+| `POST /consultations/{id}/audio` | **Streaming:** one multipart WAV chunk (`chunk`, `sequence`, `duration_ms`) |
+| `POST /consultations/{id}/pause` · `/resume` · `/stop` | Session controls |
+| `POST /consultations/{id}/draft` | Retry the AI draft after `failed` |
+
+How the audio is streamed (`src/hooks/use-chunked-recorder.ts`, `src/hooks/use-consultation-session.ts`):
+
+- **Capture:** a continuous 16 kHz mono 16-bit PCM stream is written to WAV files, and a new file starts every 10 s (about 320 KB; the server limit is 1 MB). If the device delivers a different rate or format, the chunk is converted to 16 kHz mono 16-bit WAV before upload (`src/lib/audio/wav.ts`).
+- **Sequence numbers:** these start at the session's `next_sequence` and go up by 1 per chunk. Chunks upload one at a time, in order.
+- **Errors:**
+
+  | Response | What the app does |
+  |---|---|
+  | Network error, `502`, `503`, `429` | Retries with backoff (2 s doubling, up to 60 s). Retrying the same `sequence` is safe. |
+  | `422` (e.g. paused, no consent, AI turned off) | Stops the mic and shows the server's message. |
+
+- **Pause / stop:** both first finish uploading the recorded chunks, because the server refuses audio once paused or stopped. If chunks still can't be uploaded, **Stop** offers *Retry uploads* or *Stop anyway*.
 
 See the [backend repo's `docs/`](https://github.com/Guru-Nanak-Ngo/backend/tree/main/docs) (`auth.md`, `patient-tags.md`, `visits.md`, `patients.md`, `appointments.md`) for the full contracts.
 
@@ -92,6 +128,9 @@ src/
   components/ui/           # button, text field, icon
   context/session.tsx      # auth session provider (useSession)
   hooks/use-tag-scan.ts    # scan state machine (attempts, lock, pairing, check-in)
+  hooks/use-consultation-session.ts  # take-notes session: consent, streaming, pause/stop, draft polling
+  hooks/use-chunked-recorder.ts      # mic → 10 s 16 kHz WAV chunks (expo-audio AudioStream)
+  app/(app)/consultation/  # active.tsx (join) and [consultationId].tsx (take notes)
   lib/                     # API client + endpoint wrappers
 ```
 
@@ -111,4 +150,7 @@ src/
 
 - **Unidentified emergency patients:** the API has no temporary patient record, so emergency pairing needs an existing registered patient. Registration requires a phone number.
 - **Patient registration** isn't available in the app yet. Register new patients in the web front-desk system.
+- **No background recording.** Leaving the screen or locking the phone pauses the consultation (on the server too). The doctor taps **Resume** to continue. The screen is kept awake while recording.
+- **The upload queue is in memory.** If the app is killed, queued chunks are lost. The consultation itself survives: **Take notes** rejoins it and recording continues from `next_sequence`.
+- **Reviewing, editing and signing notes** happen in the web app. The mobile app shows the draft read-only.
 - **No automated tests yet.**

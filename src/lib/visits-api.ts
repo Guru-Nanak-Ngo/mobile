@@ -16,6 +16,7 @@ export type Visit = {
   allowed_actions: string[];
 };
 
+
 /** Returns the patient's existing active visit instead if they already have one. */
 export function openVisit(input: { patient_id: string; type: VisitType; location?: string }, token: string) {
   return apiRequest<Visit>('/visits', { method: 'POST', body: input, token });

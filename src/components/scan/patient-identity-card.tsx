@@ -12,8 +12,10 @@ import type { ScannedPatient } from '@/lib/tags-api';
 import type { Visit } from '@/lib/visits-api';
 
 type PatientIdentityCardProps = {
-  patient: ScannedPatient;
-  visit: Visit | null;
+  /** `phone` may be omitted (e.g. /lab/scan doesn't return it); the row is then hidden. */
+  patient: Omit<ScannedPatient, 'phone'> & { phone?: ScannedPatient['phone'] };
+  /** Omit to hide the visit row entirely; `null` shows "No active visit". */
+  visit?: Visit | null;
   tagCode: string;
   token: string | null;
 };
@@ -68,8 +70,12 @@ export function PatientIdentityCard({ patient, visit, tagCode, token }: PatientI
 
       <View style={styles.rows}>
         <Row label="Hospital no." value={patient.patient_no} />
-        <Row label="Phone" value={patient.phone ? `•••• ${patient.phone.slice(-4)}` : 'Not on file'} />
-        <Row label="Visit" value={visit ? describeVisit(visit) : 'No active visit'} />
+        {patient.phone !== undefined && (
+          <Row label="Phone" value={patient.phone ? `•••• ${patient.phone.slice(-4)}` : 'Not on file'} />
+        )}
+        {visit !== undefined && (
+          <Row label="Visit" value={visit ? describeVisit(visit) : 'No active visit'} />
+        )}
         <Row label="Tag" value={tagCode} />
       </View>
     </ThemedView>

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { StartConsultationButton } from '@/components/consultation/start-consultation-button';
 import { AlertBanner } from '@/components/scan/alert-banner';
 import { PairTagPanel } from '@/components/scan/pair-tag-panel';
 import { PatientIdentityCard } from '@/components/scan/patient-identity-card';
@@ -23,8 +24,19 @@ const FAILURE_TITLES: Record<FailureKind, string> = {
   not_registered: 'Tag not recognised',
   lost: 'Tag reported lost',
   retired: 'Tag retired',
+  not_admitted: 'Patient not admitted',
   rejected: 'Match rejected',
 };
+
+const MODE_TITLES: Record<ScanMode, string> = {
+  standard: 'Identify patient',
+  emergency: 'Emergency admission',
+  lab: 'Verify patient',
+};
+
+function parseMode(value: string | undefined): ScanMode {
+  return value === 'emergency' || value === 'lab' ? value : 'standard';
+}
 
 function close() {
   if (router.canGoBack()) router.back();
@@ -33,7 +45,7 @@ function close() {
 
 export default function ScanScreen() {
   const { mode: modeParam } = useLocalSearchParams<{ mode?: string }>();
-  const mode: ScanMode = modeParam === 'emergency' ? 'emergency' : 'standard';
+  const mode = parseMode(modeParam);
   const isEmergency = mode === 'emergency';
 
   const theme = useTheme();
@@ -47,7 +59,7 @@ export default function ScanScreen() {
           <View style={styles.headerTitle}>
             {isEmergency && <Icon name="emergency" size={22} color={theme.danger} />}
             <ThemedText type="smallBold" style={styles.headerText}>
-              {isEmergency ? 'Emergency admission' : 'Identify patient'}
+              {MODE_TITLES[mode]}
             </ThemedText>
           </View>
           <Pressable
@@ -155,6 +167,7 @@ function ResultPanel({ scan, mode }: { scan: ReturnType<typeof useTagScan>; mode
   const { state } = scan;
   const canPair = useCan('tags.assign');
   const canCheckIn = useCan('appointments.check_in');
+  const canTakeNotes = useCan('consultations.conduct');
 
   switch (state.phase) {
     case 'identified': {
@@ -181,13 +194,34 @@ function ResultPanel({ scan, mode }: { scan: ReturnType<typeof useTagScan>; mode
               />
             </>
           }>
-          <Button title="Scan next patient" onPress={scan.reset} disabled={state.checkingInId !== null} />
+          {canTakeNotes && <StartConsultationButton appointments={appointments_today} />}
+          <Button
+            title="Scan next patient"
+            variant={canTakeNotes ? 'secondary' : 'primary'}
+            onPress={scan.reset}
+            disabled={state.checkingInId !== null}
+          />
           <Button
             title="Not this patient"
             variant="secondary"
             onPress={scan.rejectMatch}
             disabled={state.checkingInId !== null}
           />
+        </ScanOutcome>
+      );
+    }
+
+    case 'lab-verified': {
+      const { patient, tag } = state.result;
+      return (
+        <ScanOutcome
+          tone="success"
+          icon="success"
+          title="Patient verified"
+          message="This wristband belongs to an admitted patient. Confirm full name and date of birth with them."
+          details={<PatientIdentityCard patient={patient} tagCode={tag.code} token={scan.token} />}>
+          <Button title="Scan next patient" onPress={scan.reset} />
+          <Button title="Not this patient" variant="secondary" onPress={scan.rejectMatch} />
         </ScanOutcome>
       );
     }

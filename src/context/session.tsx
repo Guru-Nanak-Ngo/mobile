@@ -39,7 +39,7 @@ function deviceName() {
 }
 
 const NOT_ALLOWED_MESSAGE =
-  'This app is for front-desk staff. Your account does not have access.';
+  'This app is for front-desk staff, doctors and lab technicians. Your account does not have access.';
 
 export function SessionProvider({ children }: PropsWithChildren) {
   const [session, setSession] = useState<SessionState>({ status: 'loading' });

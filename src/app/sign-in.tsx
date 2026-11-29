@@ -77,9 +77,9 @@ export default function SignInScreen() {
             contentContainerStyle={styles.scrollContent}
             keyboardShouldPersistTaps="handled">
             <ThemedView style={styles.header}>
-              <ThemedText type="subtitle">Front desk sign in</ThemedText>
+              <ThemedText type="subtitle">Staff sign in</ThemedText>
               <ThemedText themeColor="textSecondary">
-                Guru Nanak Hospital — sign in with your staff account to start checking patients in.
+                Guru Nanak Hospital — sign in with your staff account.
               </ThemedText>
             </ThemedView>
 

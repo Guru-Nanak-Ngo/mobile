@@ -35,6 +35,7 @@ export function setUnauthorizedHandler(handler: (() => void) | null) {
 
 type RequestOptions = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  /** JSON-serialisable value, or FormData for multipart uploads (the boundary header is set by fetch). */
   body?: unknown;
   token?: string | null;
 };
@@ -43,8 +44,9 @@ export async function apiRequest<T>(
   path: string,
   { method = 'GET', body, token }: RequestOptions = {},
 ): Promise<T> {
+  const isMultipart = body instanceof FormData;
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (body !== undefined && !isMultipart) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
 
   let response: Response;
@@ -52,7 +54,7 @@ export async function apiRequest<T>(
     response = await fetch(`${ApiBaseUrl}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isMultipart ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError('Could not reach the server. Check your connection and try again.', 0);

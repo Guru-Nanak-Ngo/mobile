@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 import { useSession } from '@/context/session';
 import { checkInAppointment } from '@/lib/appointments-api';
 import { ApiError } from '@/lib/api-client';
+import { labScan, type LabScanResult } from '@/lib/lab-api';
 import type { Patient } from '@/lib/patients-api';
 import { pairTag, scanTag, type TagScanResult } from '@/lib/tags-api';
 import { openVisit } from '@/lib/visits-api';
@@ -18,12 +19,15 @@ const RESCAN_COOLDOWN_MS = 2500;
 /**
  * `standard`: pairing opens an outpatient visit if the patient has none.
  * `emergency`: pairing opens (or reuses) an emergency visit first.
+ * `lab`: lab technicians only confirm the wristband belongs to an admitted patient (POST /lab/scan).
  */
-export type ScanMode = 'standard' | 'emergency';
+export type ScanMode = 'standard' | 'emergency' | 'lab';
 
 export type IdentifiedResult = TagScanResult & { patient: NonNullable<TagScanResult['patient']> };
 
-export type FailureKind = 'not_registered' | 'lost' | 'retired' | 'rejected';
+export type LabVerifiedResult = LabScanResult & { patient: NonNullable<LabScanResult['patient']> };
+
+export type FailureKind = 'not_registered' | 'lost' | 'retired' | 'not_admitted' | 'rejected';
 
 export type ScanState =
   | { phase: 'scanning' }
@@ -35,6 +39,7 @@ export type ScanState =
       notice: string | null;
       error: string | null;
     }
+  | { phase: 'lab-verified'; result: LabVerifiedResult }
   | { phase: 'unpaired'; result: TagScanResult }
   | { phase: 'pairing'; result: TagScanResult }
   | { phase: 'invalid'; kind: FailureKind; message: string; attemptsLeft: number }
@@ -93,6 +98,24 @@ export function useTagScan(mode: ScanMode) {
     );
   }
 
+  /** Lab: only a wristband paired to a patient (i.e. admitted, with an active visit) verifies them. */
+  function showLabResult(result: LabScanResult) {
+    const { status } = result.tag;
+    const danger = result.alerts.find((item) => item.level === 'danger')?.message;
+
+    if (status === 'lost' || status === 'retired') {
+      registerFailure(status, danger ?? `This wristband is ${status} and should not be in use.`);
+    } else if (!result.patient) {
+      registerFailure(
+        'not_admitted',
+        danger ?? 'This wristband is not paired to any patient, so they are not admitted on it. Confirm identity verbally.',
+      );
+    } else {
+      feedback(Haptics.NotificationFeedbackType.Success);
+      setState({ phase: 'lab-verified', result: { ...result, patient: result.patient } });
+    }
+  }
+
   async function submit(rawCode: string, fromCamera = false) {
     const code = rawCode.trim();
     if (!code || !token || busy.current || state.phase !== 'scanning') return;
@@ -103,7 +126,8 @@ export function useTagScan(mode: ScanMode) {
     setState({ phase: 'verifying', code });
 
     try {
-      showResult(await scanTag(code, token));
+      if (mode === 'lab') showLabResult(await labScan(code, token));
+      else showResult(await scanTag(code, token));
     } catch (error) {
       if (error instanceof ApiError && (error.status === 404 || error.status === 422)) {
         registerFailure('not_registered', error.message);
@@ -123,7 +147,7 @@ export function useTagScan(mode: ScanMode) {
 
   /** Staff say the identified patient isn't the person in front of them. Counts as a failed attempt. */
   function rejectMatch() {
-    if (state.phase !== 'identified') return;
+    if (state.phase !== 'identified' && state.phase !== 'lab-verified') return;
     registerFailure(
       'rejected',
       "The tag's patient didn't match the person in front of you. Check the wristband belongs to them before scanning again.",

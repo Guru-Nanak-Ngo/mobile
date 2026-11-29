@@ -5,7 +5,7 @@
 ## Product
 
 - **What the app does:** Front-desk app for Guru Nanak Ramgarhia Sikh Hospital (hackathon flagship: "Right patient, right record"). Receptionists identify patients by scanning the QR tag they are given, so same-name patients are never mixed up.
-- **User:** receptionist (only `AllowedRoles` in `src/constants/api.ts` may sign in).
+- **Users:** receptionists, doctors and lab technicians (only `AllowedRoles` in `src/constants/api.ts` may sign in). Home tiles and actions are driven by permissions via `useCan()` (doctors: Scan patient + Take notes; lab technicians: Verify patient only).
 - **Core flows:**
   1. Sign in (done) — `src/app/sign-in.tsx`, session in `src/context/session.tsx`.
   2. Scan wristband (`src/app/(app)/scan.tsx?mode=standard|emergency`, state machine in `src/hooks/use-tag-scan.ts`) → `POST /tags/scan`:
@@ -13,6 +13,12 @@
      - Unpaired tag → **Pair to a patient**: search `GET /patients?q=` → `POST /tags/pair` (`open_visit: true`); in emergency mode `POST /visits {type: emergency}` first, then pair with `visit_id`. 409 "already wears" offers `replace: true`.
      - 404 unknown tag, lost/retired tag, or "Not this patient" → failed attempt; 3 failures (`MaxScanAttempts`) → locked. Network/429/403 errors don't count.
   3. Gap: the API has no temporary/unidentified patient, so emergency pairing needs an existing patient record.
+  5. Lab verification (lab technicians, `lab_orders.collect` or `lab_orders.record_results`): home **Verify patient** → `scan.tsx?mode=lab` → `POST /lab/scan` (`src/lib/lab-api.ts`, no `lab_order_id`, identification only). Paired wristband → `lab-verified` ("Patient verified" = admitted). Unpaired/lost/retired/404 → failed attempt (`not_admitted`, `lost`, `retired`, `not_registered`). No other lab actions in the app. Contract: `../backend/docs/lab.md`.
+  4. Take notes (doctors, `consultations.conduct`; contract in `../backend/docs/consultations.md`). The app **only streams audio**; the API transcribes (Azure Speech) and drafts notes (Claude).
+     - Entry: scan success → `StartConsultationButton` (`POST /appointments/{id}/start` for a checked-in appointment, then `GET /appointments/{id}/consultation`), or home **Take notes** → `consultation/active.tsx` polling `GET /consultations/active`.
+     - `consultation/[consultationId].tsx` + `use-consultation-session.ts`: consent (`en-KE`/`sw-KE`) → `use-chunked-recorder.ts` (expo-audio `useAudioStream`, 16 kHz mono int16, WAV file rotated every 10 s, converted by `src/lib/audio/wav.ts` if the hardware rate differs) → `UploadQueue` (`src/lib/upload-queue.ts`, in order, backoff 2–60 s, 4xx set aside) → multipart `POST /consultations/{id}/audio` with `sequence` from `next_sequence`. Files are deleted after 200/201.
+     - Pause/stop flush the queue first (server refuses audio once paused/stopped). Stop → poll while `processing` → show `draft_notes` read-only; review/sign happens on the web.
+     - Backgrounding pauses (no background recording configured). Works in Expo Go; not on web (`AudioStream` is native only).
 - **API wrappers:** `src/lib/{tags,patients,visits,appointments}-api.ts` (types mirror `../backend/docs/patient-tags.md`, `visits.md`, `patients.md`, `appointments.md`). UI permission checks via `useCan()` in `src/hooks/use-can.ts`.
 - **Seed data (non-production):** tags `GNH-TAG-000001`–`000012` are paired to in-hospital patients, `000199`–`000200` are lost, the rest are available.
 - **Backend:** Laravel API in sibling repo `../backend` (docs in `../backend/docs/`). Base URL from `EXPO_PUBLIC_API_URL` (default `https://nanak-api.techlup.co.ke/api/v1`).
@@ -38,6 +44,7 @@
 | Animation | `react-native-reanimated` 4 + `react-native-worklets` |
 | Camera / QR | `expo-camera` (`CameraView`, `barcodeTypes: ['qr']`); `expo-haptics` for scan feedback |
 | Secure storage | `expo-secure-store` (auth token) |
+| Audio | `expo-audio` `useAudioStream` (PCM → WAV chunks), `expo-file-system` (chunk files), `expo-keep-awake` while recording |
 | Node | **>= 22.13** (required by Expo SDK 58) |
 | Package manager | **npm** (`package-lock.json`) — use `npx`, not `bunx` |
 | Web output | `server` (see `app.json` → `web.output`) |

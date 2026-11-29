@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { BottomTabInset, MaxContentWidth, Spacing, type ThemeColor } from '@/constants/theme';
 import { useSession } from '@/context/session';
+import { useCan } from '@/hooks/use-can';
 import { useTheme } from '@/hooks/use-theme';
 
 function formatRole(role: string) {
@@ -20,6 +21,15 @@ export default function HomeScreen() {
   const [signingOut, setSigningOut] = useState(false);
 
   const profile = session.status === 'signed-in' ? session.profile : null;
+  const canScan = useCan('tags.scan');
+  const canPair = useCan('tags.assign');
+  const canTakeNotes = useCan('consultations.conduct');
+  // POST /lab/scan accepts either lab permission.
+  const canCollect = useCan('lab_orders.collect');
+  const canRecordResults = useCan('lab_orders.record_results');
+  const canLabVerify = canCollect || canRecordResults;
+  // Lab technicians also hold tags.scan, but their only job here is the lab verification.
+  const showIdentify = canScan && (canPair || canTakeNotes);
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -33,7 +43,7 @@ export default function HomeScreen() {
           <ThemedText type="small" themeColor="textSecondary">
             Signed in as
           </ThemedText>
-          <ThemedText type="subtitle">{profile?.user.name ?? 'Front desk'}</ThemedText>
+          <ThemedText type="subtitle">{profile?.user.name ?? 'Staff'}</ThemedText>
           {profile ? (
             <ThemedText themeColor="textSecondary">
               {profile.roles.map(formatRole).join(', ')}
@@ -45,20 +55,46 @@ export default function HomeScreen() {
         </ThemedView>
 
         <View style={styles.actions}>
-          <ActionTile
-            href={{ pathname: '/scan', params: { mode: 'standard' } }}
-            icon="scan"
-            accent="tint"
-            title="Identify patient"
-            description="Scan the wristband to confirm who they are, check them in, or pair a new tag."
-          />
-          <ActionTile
-            href={{ pathname: '/scan', params: { mode: 'emergency' } }}
-            icon="emergency"
-            accent="danger"
-            title="Emergency admission"
-            description="Scan a wristband; new tags open an emergency visit when paired."
-          />
+          {canLabVerify && (
+            <ActionTile
+              href={{ pathname: '/scan', params: { mode: 'lab' } }}
+              icon="scan"
+              accent="success"
+              title="Verify patient"
+              description="Scan the wristband to confirm the patient is admitted and is who they say they are."
+            />
+          )}
+          {showIdentify && (
+            <ActionTile
+              href={{ pathname: '/scan', params: { mode: 'standard' } }}
+              icon="scan"
+              accent="tint"
+              title={canTakeNotes ? 'Scan patient' : 'Identify patient'}
+              description={
+                canTakeNotes
+                  ? "Scan the wristband, confirm who they are, then start or open today's consultation."
+                  : 'Scan the wristband to confirm who they are, check them in, or pair a new tag.'
+              }
+            />
+          )}
+          {canTakeNotes && (
+            <ActionTile
+              href="/consultation/active"
+              icon="mic"
+              accent="danger"
+              title="Take notes"
+              description="Join your current consultation (started here or from the web queue) and record it."
+            />
+          )}
+          {canPair && (
+            <ActionTile
+              href={{ pathname: '/scan', params: { mode: 'emergency' } }}
+              icon="emergency"
+              accent="danger"
+              title="Emergency admission"
+              description="Scan a wristband; new tags open an emergency visit when paired."
+            />
+          )}
         </View>
 
         <Button title="Sign out" variant="secondary" onPress={handleSignOut} loading={signingOut} />
