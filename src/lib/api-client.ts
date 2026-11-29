@@ -56,7 +56,10 @@ export async function apiRequest<T>(
       headers,
       body: body === undefined ? undefined : isMultipart ? body : JSON.stringify(body),
     });
-  } catch {
+  } catch (error) {
+    // fetch also rejects for client-side problems (e.g. a body it can't encode), which would
+    // otherwise look like being offline and be retried forever. Surface them in development.
+    if (__DEV__) console.warn(`Request to ${path} failed before a response`, error);
     throw new ApiError('Could not reach the server. Check your connection and try again.', 0);
   }
 

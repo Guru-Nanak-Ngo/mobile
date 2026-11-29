@@ -1,3 +1,5 @@
+import { File } from 'expo-file-system';
+
 import { apiRequest } from '@/lib/api-client';
 
 /** See backend docs/consultations.md ("Take Notes"). */
@@ -132,13 +134,18 @@ export function uploadAudioChunk(
   chunk: { uri: string; sequence: number; durationMs: number },
   token: string,
 ) {
+  const file = new File(chunk.uri);
   const form = new FormData();
-  // React Native's FormData accepts { uri, name, type } file descriptors.
-  form.append('chunk', {
-    uri: chunk.uri,
+  // Expo SDK 58's global fetch (expo/fetch) encodes multipart parts from `bytes()` and throws
+  // "Unsupported FormDataPart implementation" for a bare { uri } descriptor. React Native's
+  // fetch (EXPO_PUBLIC_USE_RN_FETCH) reads `uri` instead. This part carries both.
+  const part = {
+    uri: file.uri,
     name: `chunk-${String(chunk.sequence).padStart(4, '0')}.wav`,
     type: 'audio/wav',
-  } as unknown as Blob);
+    bytes: () => file.bytes(),
+  };
+  form.append('chunk', part as unknown as Blob);
   form.append('sequence', String(chunk.sequence));
   form.append('duration_ms', String(Math.min(30_000, Math.round(chunk.durationMs))));
 

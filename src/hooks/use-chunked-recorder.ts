@@ -29,17 +29,23 @@ export function deleteFileQuietly(uri: string) {
   }
 }
 
+/** Android's AudioStream reports `file:/data/...` (Java URI form); use the standard `file:///` form. */
+function toFileUri(uri: string) {
+  return uri.replace(/^file:\/*/, 'file:///');
+}
+
 /** Makes sure the chunk is 16 kHz mono 16-bit WAV, converting the file if the hardware differed. */
 async function normalizeChunk(result: AudioStreamFileRecordingResult, index: number): Promise<string> {
+  const uri = toFileUri(result.uri);
   if (result.sampleRate === TargetSampleRate && result.channels === 1 && result.encoding === 'int16') {
-    return result.uri;
+    return uri;
   }
-  const source = new File(result.uri);
+  const source = new File(uri);
   const converted = toSpeechWav(await source.bytes());
   const target = new File(Paths.cache, `consultation-chunk-${Date.now()}-${index}.wav`);
   target.create({ overwrite: true });
   target.write(converted);
-  deleteFileQuietly(result.uri);
+  deleteFileQuietly(uri);
   return target.uri;
 }
 
@@ -83,7 +89,7 @@ export function useChunkedRecorder() {
   async function emit(result: AudioStreamFileRecordingResult) {
     const durationMs = result.duration * 1000;
     if (durationMs < MIN_CHUNK_MS) {
-      deleteFileQuietly(result.uri);
+      deleteFileQuietly(toFileUri(result.uri));
       return;
     }
     chunkIndex.current += 1;
