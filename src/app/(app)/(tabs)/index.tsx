@@ -30,6 +30,9 @@ export default function HomeScreen() {
   const canLabVerify = canCollect || canRecordResults;
   // Lab technicians also hold tags.scan, but their only job here is the lab verification.
   const showIdentify = canScan && (canPair || canTakeNotes);
+  // POST /visits/checkout/scan needs both permissions.
+  const canCheckout = useCan('visits.checkout');
+  const showCheckout = canScan && canCheckout;
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -75,6 +78,15 @@ export default function HomeScreen() {
                   ? "Scan the wristband, confirm who they are, then start or open today's consultation."
                   : 'Scan the wristband to confirm who they are, check them in, or pair a new tag.'
               }
+            />
+          )}
+          {showCheckout && (
+            <ActionTile
+              href={{ pathname: '/scan', params: { mode: 'checkout' } }}
+              icon="checkout"
+              accent="success"
+              title="Check out patient"
+              description="Scan the card when they leave: see unpaid bills or uncollected items, check out, and free the card."
             />
           )}
           {canTakeNotes && (

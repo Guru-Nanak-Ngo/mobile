@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { StartConsultationButton } from '@/components/consultation/start-consultation-button';
 import { AlertBanner } from '@/components/scan/alert-banner';
+import { CheckoutDonePanel, CheckoutPreviewPanel } from '@/components/scan/checkout-panels';
 import { PairTagPanel } from '@/components/scan/pair-tag-panel';
 import { PatientIdentityCard } from '@/components/scan/patient-identity-card';
 import { ScanOutcome } from '@/components/scan/scan-outcome';
@@ -25,6 +26,7 @@ const FAILURE_TITLES: Record<FailureKind, string> = {
   lost: 'Tag reported lost',
   retired: 'Tag retired',
   not_admitted: 'Patient not admitted',
+  not_checkout_ready: "Can't check out with this card",
   rejected: 'Match rejected',
 };
 
@@ -32,10 +34,11 @@ const MODE_TITLES: Record<ScanMode, string> = {
   standard: 'Identify patient',
   emergency: 'Emergency admission',
   lab: 'Verify patient',
+  checkout: 'Check out patient',
 };
 
 function parseMode(value: string | undefined): ScanMode {
-  return value === 'emergency' || value === 'lab' ? value : 'standard';
+  return value === 'emergency' || value === 'lab' || value === 'checkout' ? value : 'standard';
 }
 
 function close() {
@@ -80,6 +83,7 @@ export default function ScanScreen() {
               <ScanningPanel
                 busy={state.phase === 'verifying'}
                 isEmergency={isEmergency}
+                isCheckout={mode === 'checkout'}
                 failedAttempts={scan.failedAttempts}
                 onSubmit={scan.submit}
               />
@@ -96,11 +100,12 @@ export default function ScanScreen() {
 type ScanningPanelProps = {
   busy: boolean;
   isEmergency: boolean;
+  isCheckout: boolean;
   failedAttempts: number;
   onSubmit: (code: string, fromCamera?: boolean) => void;
 };
 
-function ScanningPanel({ busy, isEmergency, failedAttempts, onSubmit }: ScanningPanelProps) {
+function ScanningPanel({ busy, isEmergency, isCheckout, failedAttempts, onSubmit }: ScanningPanelProps) {
   const theme = useTheme();
   const [manualOpen, setManualOpen] = useState(false);
   const [manualCode, setManualCode] = useState('');
@@ -117,7 +122,9 @@ function ScanningPanel({ busy, isEmergency, failedAttempts, onSubmit }: Scanning
         <ThemedText type="smallBold" style={styles.centerText}>
           {isEmergency
             ? "Scan the patient's wristband, or a new one to pair"
-            : "Hold the patient's wristband QR code inside the frame"}
+            : isCheckout
+              ? "Scan the patient's card to check them out"
+              : "Hold the patient's wristband QR code inside the frame"}
         </ThemedText>
         {failedAttempts > 0 ? (
           <ThemedText type="small" themeColor="danger" style={styles.centerText}>
@@ -225,6 +232,30 @@ function ResultPanel({ scan, mode }: { scan: ReturnType<typeof useTagScan>; mode
         </ScanOutcome>
       );
     }
+
+    case 'checkout-preview':
+      return (
+        <CheckoutPreviewPanel
+          preview={state.preview}
+          confirming={state.confirming}
+          refreshing={state.refreshing}
+          error={state.error}
+          onConfirm={scan.confirmCheckout}
+          onRefresh={scan.refreshCheckout}
+          onReject={scan.rejectMatch}
+          onCancel={close}
+        />
+      );
+
+    case 'checked-out':
+      return (
+        <CheckoutDonePanel
+          result={state.result}
+          patientName={state.patientName}
+          onNext={scan.reset}
+          onDone={close}
+        />
+      );
 
     case 'unpaired':
       return (

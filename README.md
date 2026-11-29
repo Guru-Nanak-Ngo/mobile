@@ -14,6 +14,13 @@ Built with Expo (SDK 58), Expo Router and TypeScript. It talks to the [Guru Nana
   - A **same-name warning** appears when other patients share the full name.
   - **Today's appointments** are listed with one-tap **Check in**, which assigns a queue number.
   - An **unpaired tag** can be paired on the spot. Search the registry by name, phone or hospital number, then pair. The app opens an outpatient visit if needed, and can replace a patient's old tag.
+- **Check out patient (reception):** scan the patient's card when they leave (`POST /visits/checkout/scan`).
+  - **Preview** (changes nothing): shows who the card belongs to, the visit, and the card code, plus:
+    - **Blockers** in red, such as an unpaid bill. Checkout stays disabled; the receptionist settles the bill at the billing desk, then taps **Check again**.
+    - **Warnings** in amber, such as an uncollected prescription, a lab order in progress or an unfinished consultation, to tell the patient about.
+  - **Check out and free the card:** closes the visit and **unpairs the card** (status `available`). The success screen says which card to return to the card box.
+  - **Errors:** a blank, already-released, lost or retired card counts as a failed attempt and shows the server's message.
+  - This doesn't use `POST /tags/{id}/retire`, which removes a card from service permanently.
 - **Emergency admission:** same scanner. Pairing a new tag opens an **emergency visit** first.
 - **Invalid scans:** unknown, lost or retired tags, and "Not this patient", each use one of **3 attempts**. After that the flow locks and shows escalation guidance. Network, rate-limit and permission errors don't use an attempt.
 - **Verify patient (lab technicians):** the lab's only action in the app.
@@ -86,6 +93,7 @@ To scan real QR codes, encode a tag code with any QR generator. The backend's `P
 | `POST /auth/login`, `GET /auth/me`, `POST /auth/logout` | Session |
 | `POST /tags/scan` | Identify a patient from a scanned value |
 | `POST /lab/scan` | Lab technicians: confirm the wristband belongs to an admitted patient |
+| `POST /visits/checkout/scan` | Reception checkout by card: preview (`confirm: false`), then check out and unpair the card (`confirm: true`) |
 | `POST /tags/pair` | Pair an available tag to a patient / visit |
 | `GET /patients?q=` | Pairing search and same-name check |
 | `POST /visits` | Open an emergency visit before pairing |
@@ -145,6 +153,15 @@ src/
 | `npx expo-doctor` | Check dependency and config health |
 
 `ios/` and `android/` are generated (Continuous Native Generation), so configure native behaviour in `app.json` instead.
+
+## Fonts and icons
+
+Text and icons use fonts bundled in `assets/fonts/`, so they render the same on every device:
+
+- **Inter** (400/500/600/700) for all text (OFL licence in `assets/fonts/Inter-OFL.txt`).
+- **Material Symbols** for icons on Android and web (Apache 2.0 licence in `assets/fonts/MaterialSymbols-LICENSE.txt`). iOS uses native SF Symbols.
+
+They're embedded natively by the `expo-font` plugin in `app.json` and also loaded at startup (`src/hooks/use-app-fonts.ts`) for Expo Go and web. **After changing fonts or `app.json`, rebuild the native app** (`npx expo run:android` or a new EAS build) so the embedded copies update.
 
 ## Known limitations
 

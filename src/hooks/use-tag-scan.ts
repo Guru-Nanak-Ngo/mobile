@@ -5,6 +5,12 @@ import { Platform } from 'react-native';
 import { useSession } from '@/context/session';
 import { checkInAppointment } from '@/lib/appointments-api';
 import { ApiError } from '@/lib/api-client';
+import {
+  confirmCheckout,
+  previewCheckout,
+  type CheckoutPreview,
+  type CheckoutResult,
+} from '@/lib/checkout-api';
 import { labScan, type LabScanResult } from '@/lib/lab-api';
 import type { Patient } from '@/lib/patients-api';
 import { pairTag, scanTag, type TagScanResult } from '@/lib/tags-api';
@@ -20,14 +26,21 @@ const RESCAN_COOLDOWN_MS = 2500;
  * `standard`: pairing opens an outpatient visit if the patient has none.
  * `emergency`: pairing opens (or reuses) an emergency visit first.
  * `lab`: lab technicians only confirm the wristband belongs to an admitted patient (POST /lab/scan).
+ * `checkout`: reception scans the card to check the patient out, which frees the card for reuse.
  */
-export type ScanMode = 'standard' | 'emergency' | 'lab';
+export type ScanMode = 'standard' | 'emergency' | 'lab' | 'checkout';
 
 export type IdentifiedResult = TagScanResult & { patient: NonNullable<TagScanResult['patient']> };
 
 export type LabVerifiedResult = LabScanResult & { patient: NonNullable<LabScanResult['patient']> };
 
-export type FailureKind = 'not_registered' | 'lost' | 'retired' | 'not_admitted' | 'rejected';
+export type FailureKind =
+  | 'not_registered'
+  | 'lost'
+  | 'retired'
+  | 'not_admitted'
+  | 'not_checkout_ready'
+  | 'rejected';
 
 export type ScanState =
   | { phase: 'scanning' }
@@ -40,6 +53,16 @@ export type ScanState =
       error: string | null;
     }
   | { phase: 'lab-verified'; result: LabVerifiedResult }
+  | {
+      phase: 'checkout-preview';
+      /** The scanned value; re-sent with confirm=true so the server re-checks the same card. */
+      value: string;
+      preview: CheckoutPreview;
+      confirming: boolean;
+      refreshing: boolean;
+      error: string | null;
+    }
+  | { phase: 'checked-out'; result: CheckoutResult; patientName: string }
   | { phase: 'unpaired'; result: TagScanResult }
   | { phase: 'pairing'; result: TagScanResult }
   | { phase: 'invalid'; kind: FailureKind; message: string; attemptsLeft: number }
@@ -116,6 +139,49 @@ export function useTagScan(mode: ScanMode) {
     }
   }
 
+  function showCheckoutPreview(value: string, preview: CheckoutPreview) {
+    feedback(
+      preview.can_checkout
+        ? Haptics.NotificationFeedbackType.Success
+        : Haptics.NotificationFeedbackType.Warning,
+    );
+    setState({ phase: 'checkout-preview', value, preview, confirming: false, refreshing: false, error: null });
+  }
+
+  /** Re-run the preview, e.g. after the bill was paid at the billing desk. */
+  async function refreshCheckout() {
+    if (state.phase !== 'checkout-preview' || state.refreshing || state.confirming || !token) return;
+    const current = state;
+    setState({ ...current, refreshing: true, error: null });
+    try {
+      const preview = await previewCheckout(current.value, token);
+      setState({ ...current, preview, refreshing: false, error: null });
+    } catch (error) {
+      setState({ ...current, refreshing: false, error: errorMessage(error, 'Could not check again.') });
+    }
+  }
+
+  /** Check the visit out; the server unpairs every card on it so they can be reused. */
+  async function confirmCheckoutScan() {
+    if (state.phase !== 'checkout-preview' || state.confirming || !token) return;
+    const current = state;
+    setState({ ...current, confirming: true, error: null });
+    try {
+      const result = await confirmCheckout(current.value, token);
+      feedback(Haptics.NotificationFeedbackType.Success);
+      setState({ phase: 'checked-out', result, patientName: current.preview.patient.full_name });
+    } catch (error) {
+      // The server re-checks live data (e.g. a bill added since the preview), so refresh it.
+      const message = errorMessage(error, 'Could not check the patient out.');
+      try {
+        const preview = await previewCheckout(current.value, token);
+        setState({ ...current, preview, confirming: false, error: message });
+      } catch {
+        setState({ ...current, confirming: false, error: message });
+      }
+    }
+  }
+
   async function submit(rawCode: string, fromCamera = false) {
     const code = rawCode.trim();
     if (!code || !token || busy.current || state.phase !== 'scanning') return;
@@ -127,9 +193,13 @@ export function useTagScan(mode: ScanMode) {
 
     try {
       if (mode === 'lab') showLabResult(await labScan(code, token));
+      else if (mode === 'checkout') showCheckoutPreview(code, await previewCheckout(code, token));
       else showResult(await scanTag(code, token));
     } catch (error) {
-      if (error instanceof ApiError && (error.status === 404 || error.status === 422)) {
+      if (mode === 'checkout' && error instanceof ApiError && error.status === 422) {
+        // Blank card, already checked out, or lost/retired card.
+        registerFailure('not_checkout_ready', error.message);
+      } else if (error instanceof ApiError && (error.status === 404 || error.status === 422)) {
         registerFailure('not_registered', error.message);
       } else {
         // Network/server/permission problems aren't the tag's fault, so they don't use up an attempt.
@@ -147,7 +217,9 @@ export function useTagScan(mode: ScanMode) {
 
   /** Staff say the identified patient isn't the person in front of them. Counts as a failed attempt. */
   function rejectMatch() {
-    if (state.phase !== 'identified' && state.phase !== 'lab-verified') return;
+    if (state.phase !== 'identified' && state.phase !== 'lab-verified' && state.phase !== 'checkout-preview') {
+      return;
+    }
     registerFailure(
       'rejected',
       "The tag's patient didn't match the person in front of you. Check the wristband belongs to them before scanning again.",
@@ -227,6 +299,8 @@ export function useTagScan(mode: ScanMode) {
     cancelPairing,
     pair,
     checkIn,
+    refreshCheckout,
+    confirmCheckout: confirmCheckoutScan,
     reset,
   };
 }
